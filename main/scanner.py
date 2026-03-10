@@ -1198,7 +1198,6 @@ def calc_trade_plan(df2: pd.DataFrame, entry_type: str, ticker: Optional[str] = 
         # 한국 종목: 가격/리스크가 원화 → 계좌도 원화 사용
         equity_krw = getattr(cfg, "ACCOUNT_EQUITY_KRW", None)
         if equity_krw is None or equity_krw <= 0:
-            # portfolio_cash_kr.txt 우선 (앱에서 설정한 현금)
             cash_path = os.path.join(SCANNER_BASE_DIR, "portfolio_cash_kr.txt")
             if os.path.exists(cash_path):
                 try:
@@ -1208,10 +1207,12 @@ def calc_trade_plan(df2: pd.DataFrame, entry_type: str, ticker: Optional[str] = 
                         equity_krw = v
                 except Exception:
                     pass
+        equity_usd_fallback = float(getattr(cfg, "ACCOUNT_EQUITY_USD", 0)) * float(getattr(cfg, "KRW_PER_USD", 1400))
         if equity_krw is None or equity_krw <= 0:
-            equity_usd = float(getattr(cfg, "ACCOUNT_EQUITY_USD", 0))
-            krw_per_usd = float(getattr(cfg, "KRW_PER_USD", 1400))
-            equity_krw = equity_usd * krw_per_usd
+            equity_krw = equity_usd_fallback
+        else:
+            # Shares 0 방지: portfolio_cash가 너무 작으면 config 기반 fallback 사용
+            equity_krw = max(float(equity_krw), equity_usd_fallback)
         one_r_amount = float(equity_krw) * risk_pct  # 원화
     else:
         # 미국 종목: USD
@@ -1223,6 +1224,8 @@ def calc_trade_plan(df2: pd.DataFrame, entry_type: str, ticker: Optional[str] = 
         pos_value = 0.0
     else:
         shares = int(one_r_amount / risk_per_share)
+        if shares <= 0 and risk_per_share > 0:
+            shares = 1  # 포지션 사이징이 0이면 최소 1주 표시
         shares = max(0, shares)
         pos_value = shares * entry
 
